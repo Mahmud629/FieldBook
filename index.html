@@ -651,15 +651,17 @@ route();
 /* offline: local storage only */
 sync('Stored on this device only');
 try{navigator.storage?.persist?.()}catch(e){}
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!window.AndroidBridge)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const LB='fb.lastBackup';
 const lastBk=()=>{try{return +localStorage.getItem(LB)||0}catch(e){return 0}};
 function showBk(){const t=lastBk(),n=Object.keys(items).length;
   $('lastbk').textContent=t?'Last backup file saved: '+new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'No backup file saved yet.';
   const due=n>0&&(!t||Date.now()-t>7*864e5);
   $('bkrem').innerHTML=due?`<div class="panel" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-color:var(--kh)"><span><b>Time to back up.</b> Your ${n} entr${n===1?'y lives':'ies live'} only on this device${t?' — last backup '+Math.floor((Date.now()-t)/864e5)+' days ago':''}.</span><a class="btn p s" href="#backup" style="text-decoration:none">Back up now</a></div>`:''}
-$('sv').onclick=()=>{const d=new Date(),name=`FieldBook-backup-${ds(d)}.json`;
-  const blob=new Blob([JSON.stringify({app:'FieldBook',version:1,saved:d.toISOString(),items:Object.values(items)},null,1)],{type:'application/json'});
+window.onAndroidSaved=ok=>{if(ok){try{localStorage.setItem(LB,Date.now())}catch(e){}showBk();$('bkmsg').textContent='Backup file saved. Keep it somewhere safe.'}else $('bkmsg').textContent='Backup was not saved.'};
+$('sv').onclick=()=>{const d=new Date(),name=`FieldBook-backup-${ds(d)}.json`,json=JSON.stringify({app:'FieldBook',version:1,saved:d.toISOString(),items:Object.values(items)},null,1);
+  if(window.AndroidBridge){AndroidBridge.saveBackup(name,json);return}
+  const blob=new Blob([json],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
   try{localStorage.setItem(LB,Date.now())}catch(e){}showBk();$('bkmsg').textContent='Saved '+name+' ('+Object.keys(items).length+' entries). Keep it somewhere safe.'};
 $('opf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const a=Array.isArray(j)?j:j.items;if(!Array.isArray(a))throw 0;let n=0;a.forEach(x=>{if(x&&x.kind&&KIND[x.kind]){x.id=x.id||uid();items[x.id]=x;n++}});lsSave();render();$('bkmsg').textContent='Restored '+n+' entries from '+f.name+'.';toast('Backup restored')}catch(err){$('bkmsg').textContent='That file is not a FieldBook backup.'}e.target.value=''};
